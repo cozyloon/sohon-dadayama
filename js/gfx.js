@@ -11,7 +11,7 @@ const u = value => ({ value });
 /** How far anybody can see, in metres. The same on every device, so that nobody sees further than another. */
 export const VIEW = 165;
 export const U = {
-  uTime: u(0), uWind: u(0.35), uWet: u(0), uRain: u(0), uMist: u(0.2), uNoise: u(null), 
+  uTime: u(0), uWind: u(0.35), uWet: u(0), uRain: u(0), uFine: u(1) /* 0 on low quality: no running water, no rings, no gleam */, uMist: u(0.2), uNoise: u(null), 
   uSun: u(new THREE.Vector3(0.4, 0.5, 0.6).normalize()), uSunCol: u(new THREE.Color(1, 0.9, 0.7)),
   uZenith: u(new THREE.Color(0.2, 0.4, 0.7)), uHorizon: u(new THREE.Color(0.8, 0.8, 0.8)), uCloud: u(0.4),
   uFog: u(new THREE.Color(0.7, 0.75, 0.75)), uGlow: u(new THREE.Color(0.8, 0.5, 0.2)), uFogK: u(new THREE.Vector3(0.002, 100, 0.03)), // density, base height, falloff
@@ -48,12 +48,21 @@ for (int i = 0; i < 3; i++) { vec2 e = uRoom[i].zw - abs(vW.xz - uRoom[i].xy); f
   if (k > 0. && uBounce[i].w + uBounce[i + 3].w > .01) { vec3 a = uBounce[i].xyz - vW, b = uBounce[i + 3].xyz - vW; float a2 = dot(a, a), b2 = dot(b, b); mat3 vm = mat3(viewMatrix); reflectedLight.indirectDiffuse += diffuseColor.rgb*k*(uBounceCol*uBounce[i].w*(max(dot(normal, vm*a)/sqrt(a2 + .01), 0.)*.8 + .2)/(2.5 + a2) + uDoorCol*uBounce[i + 3].w*(max(dot(normal, vm*b)/sqrt(b2 + .01), 0.)*.8 + .2)/(3. + b2)); } }
 if (uPop.w > .002) { vec3 pl = uPop.xyz - vW; float d2 = dot(pl, pl); if (d2 < 300.) reflectedLight.directDiffuse += diffuseColor.rgb*uPopCol*uPop.w*(max(dot(normal, (viewMatrix*vec4(pl, 0.)).xyz)/sqrt(d2 + .01), 0.)*.8 + .2)/(3. + d2*.8); }
 if (uArc.w > .002) { vec3 pl = uArc.xyz - vW; float d2 = dot(pl, pl); if (d2 < 120.) { float k = 1. - d2/120.; reflectedLight.directDiffuse += diffuseColor.rgb*vec3(.22, .55, 1.6)*uArc.w*k*k*(max(dot(normal, (viewMatrix*vec4(pl, 0.)).xyz)/sqrt(d2 + .01), 0.)*.8 + .2)/(.6 + d2); } }
-if (uNight > .01) for (int i = 0; i < 6; i++) { if (uLamp[i].w <= 0.) continue; vec3 pl = uLamp[i].xyz - vW; float d2 = dot(pl, pl); if (d2 > 576.) continue; float k = 1. - d2/576.; reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1., .69, .38)*uLamp[i].w*k*k*(max(dot(normal, (viewMatrix*vec4(pl, 0.)).xyz)/sqrt(d2 + .01), 0.)*.85 + .15)/(6. + d2)*.32; }`;
+if (uNight > .01) for (int i = 0; i < 6; i++) { if (uLamp[i].w <= 0.) continue; vec3 pl = uLamp[i].xyz - vW; float d2 = dot(pl, pl); if (d2 > 576.) continue; float k = 1. - d2/576.; reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1., .69, .38)*uLamp[i].w*k*k*(max(dot(normal, (viewMatrix*vec4(pl, 0.)).xyz)/sqrt(d2 + .01), 0.)*.85 + .15)/(6. + d2)*.32;
+  if (sdWet > .02) { vec3 L = (viewMatrix*vec4(pl, 0.)).xyz/sqrt(d2 + .01), E = normalize(vViewPosition); reflectedLight.directSpecular += vec3(1., .69, .38)*uLamp[i].w*k*k*sdWet*pow(max(dot(normal, normalize(L + E)), 0.), 90.)*(.04 + pow(1. - max(dot(E, normal), 0.), 4.)*.5)*1.6/(1. + d2*.12); } }`;
 // rain on everything that lies open: darker, smoother, and standing water where the ground is flat
 const WET = /* glsl */`
 if (uWet > .01) { float open = 1.; for (int i = 0; i < 3; i++) { vec2 e = uRoom[i].zw - abs(vW.xz - uRoom[i].xy); open *= 1. - smoothstep(-.1, .3, min(e.x, e.y))*step(vW.y, uTop[i]); }
   float flatness = smoothstep(.55, .97, abs(normalize(cross(dFdx(vW), dFdy(vW))).y)), n = texture2D(uNoise, vW.xz*.19).r*.7 + texture2D(uNoise, vW.xz*.83).g*.3, pool = flatness*smoothstep(.5, .62, n), w = uWet*open*(.55 + .45*flatness);
-  diffuseColor.rgb *= 1. - w*(.34 + pool*.22); roughnessFactor = mix(roughnessFactor, mix(.46, .09, pool), w*.85); }`;
+  diffuseColor.rgb *= 1. - w*(.34 + pool*.22); roughnessFactor = mix(roughnessFactor, mix(.46, .09, pool), w*.85); if (uFine > .5) { sdWet = w*(.25 + pool*.75);
+  float far = length(vW - cameraPosition);
+#ifdef SD_RUNS
+  /* water runs down whatever stands upright: thin threads that wander, with fuller drops sliding in them */
+  if (flatness < .9 && open > .01 && far > 1.1 && far < 26.) { float a = vW.x*.83 + vW.z*.71, lod = max(0., log2(far*.3)), line = min(abs(textureLod(uNoise, vec2(a*.9, vW.y*.075 + uTime*.011), lod).r - .5), abs(textureLod(uNoise, vec2(a*1.7 + .37, vW.y*.06 + uTime*.017), lod).b - .5)*1.3), bead = textureLod(uNoise, vec2(a*2.3, vW.y*.34 + uTime*.21), lod).g, run = smoothstep(.055, .0, line)*(.45 + .65*smoothstep(.42, .62, bead))*(1. - flatness)*open*uWet*smoothstep(26., 12., far); diffuseColor.rgb *= 1. - run*.42; roughnessFactor = mix(roughnessFactor, .08, run); sdWet = max(sdWet, run*1.3); }
+#endif
+  /* rings where the drops land in standing water */
+  if (pool > .05 && uRain > .05 && far < 15.) for (int i = 0; i < 2; i++) { vec2 p = vW.xz*(i == 0 ? 2.6 : 3.7) + float(i)*7.3, c = floor(p); vec3 h = fract(vec3(c.xyx)*vec3(.1031, .1030, .0973)); h += dot(h, h.yzx + 33.33); h = fract((h.xxy + h.yzz)*h.zyx); float t = uTime*1.25 + h.x*9., k = fract(t), s = fract(h.y*57. + floor(t)*.618); vec2 o = fract(p) - vec2(.36 + .28*s, .36 + .28*fract(s*7.7 + h.z)); float r = length(o), wave = sin((r - k*.34)*58.)*smoothstep(.09, .0, abs(r - k*.34))*(1. - k); sdRing += o/max(r, .01)*wave*pool*uRain*open*smoothstep(15., 7., far)*.5; } }
+}`;
 let nextId = 0;
 /** Standard material with small GLSL hooks. key must be unique per hook set, so programs are shared correctly. */
 export function mat(params = {}, h = {}) {
@@ -62,13 +71,13 @@ export function mat(params = {}, h = {}) {
   m.onBeforeCompile = s => {
     for (const k in U) s.uniforms[k] = U[k];
     for (const k in h.uniforms || {}) s.uniforms[k] = h.uniforms[k];
-    const shared = 'uniform float uTime, uWind, uWet, uRain, uMist; uniform vec3 uSunCol, uZenith, uHorizon; uniform sampler2D uNoise; varying vec3 vW;\n';
+    const shared = 'uniform float uTime, uWind, uWet, uRain, uFine, uMist; uniform vec3 uSunCol, uZenith, uHorizon; uniform sampler2D uNoise; varying vec3 vW;\n';
     const put = (src, chunk, code, before) => (code ? src.replace(`#include <${chunk}>`, before ? `${code}\n#include <${chunk}>` : `#include <${chunk}>\n${code}`) : src);
     let v = s.vertexShader, f = s.fragmentShader;
     v = put(v, 'common', shared + (h.vHead || '')); v = put(v, 'beginnormal_vertex', h.vNormal); v = put(v, 'begin_vertex', h.vPos);
     v = put(v, 'project_vertex', 'vW = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;' + (h.vEnd || ''));
-    f = put(f, 'common', shared + 'uniform float uNight, uTop[3]; uniform vec4 uRoom[3]; uniform vec4 uLamp[6]; uniform vec4 uPop, uArc, uBounce[6]; uniform vec3 uPopCol, uBounceCol, uDoorCol;\n' + FOG + '\n' + (h.fHead || '')); f = put(f, 'map_fragment', h.fColor); f = put(f, 'roughnessmap_fragment', (h.fRough || '') + WET);
-    f = put(f, 'normal_fragment_maps', h.fNormal); f = put(f, 'emissivemap_fragment', h.fGlow); f = put(f, 'lights_fragment_end', NEAR + (h.fLight || ''));
+    f = put(f, 'common', shared + (s.skinning ? '' : '#define SD_RUNS\n') + 'float sdWet = 0.; vec2 sdRing = vec2(0.); uniform float uNight, uTop[3]; uniform vec4 uRoom[3]; uniform vec4 uLamp[6]; uniform vec4 uPop, uArc, uBounce[6]; uniform vec3 uPopCol, uBounceCol, uDoorCol;\n' + FOG + '\n' + (h.fHead || '')); f = put(f, 'map_fragment', h.fColor); f = put(f, 'roughnessmap_fragment', (h.fRough || '') + WET);
+    f = put(f, 'normal_fragment_maps', (h.fNormal || '') + '\nif (sdRing.x != 0. || sdRing.y != 0.) normal = normalize(normal + mat3(viewMatrix)*vec3(sdRing.x, 0., sdRing.y));'); f = put(f, 'emissivemap_fragment', h.fGlow); f = put(f, 'lights_fragment_end', NEAR + (h.fLight || ''));
     f = put(f, 'tonemapping_fragment', 'gl_FragColor.rgb = withFog(gl_FragColor.rgb, vW);', true); // fog mixes in linear light
     s.vertexShader = v; s.fragmentShader = f;
   };

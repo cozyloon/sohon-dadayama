@@ -1,0 +1,16 @@
+// The compass points the right way, and a changed key is changed everywhere.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+globalThis.Path2D ||= class {}; globalThis.MutationObserver ||= class {}; const { heading, bearing, marks } = await import('../js/compass.js'), K = await import('../js/keys.js'), { settings } = await import('../js/settings.js'), { B } = await import('../js/rules/hunt.js'), { LESSONS } = await import('../js/lessons.js');
+const near = (a, b) => assert.ok(Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 1e-6, `${a} ${b}`), me = { x: 10, z: 10 };
+test('north is where z gets smaller, east where x grows, as on the map', () => { near(heading(0), 0); near(heading(-Math.PI / 2), Math.PI / 2); near(bearing(me, { x: 10, z: 0 }), 0); near(bearing(me, { x: 20, z: 10 }), Math.PI / 2); near(bearing(me, { x: 0, z: 10 }), -Math.PI / 2); });
+test('what one looks at stands in the middle, and what lies to the right stands on the right', () => { for (const [x, z] of [[40, 3], [-20, 60], [10, -90]]) { const yaw = Math.atan2(-(x - me.x), -(z - me.z)), [q] = marks(me, yaw, [{ x, z }]); assert.ok(Math.abs(q.u) < 1e-9); assert.ok(marks(me, yaw + 0.4, [{ x, z }])[0].u > 0.1); } });
+test('the nearest way out is always shown, the others only in front', () => { const L = marks(me, 0, [{ x: 10, z: 30 }, { x: 11, z: 90 }, { x: 12, z: -80 }]); assert.equal(L.length, 2); assert.ok(L.at(-1).near && L.at(-1).side !== 0); assert.deepEqual(marks(me, 0, []), []); });
+test('two things change keys, and nothing is left without one', () => {
+  assert.equal(K.means('KeyC'), B.CROUCH); assert.equal(K.give('low', 'KeyX'), 'bomb'); assert.equal(K.means('KeyX'), B.CROUCH); assert.equal(K.means('KeyC'), B.BOMB); assert.equal(K.give('low', 'KeyZ'), true); assert.equal(K.give('use', 'Escape'), false); assert.equal(K.give('use', 'Tab'), false); assert.equal(K.give('ping', 'KeyQ'), true); assert.equal(K.means('KeyQ'), 'ping');
+  const all = K.ACTIONS.map(a => K.keyFor(a[0])); assert.equal(new Set(all).size, all.length); for (const a of K.ACTIONS) assert.equal(K.means(K.keyFor(a[0])), a[3], a[0]); K.asBefore(); assert.equal(K.means('KeyC'), B.CROUCH); assert.equal(K.means('KeyQ'), B.SIGHT);
+});
+test('the written keys follow in both languages, and stay as they are when nothing was changed', () => {
+  const W = JSON.parse(readFileSync(new URL('../data/si.json', import.meta.url))).words, T = LESSONS.slice(1).flatMap(l => l.steps).filter(s => typeof s.key === 'string').map(s => s.key); for (const t of T) assert.equal(K.keyed(t), t);
+  K.give('low', 'KeyZ'); K.give('f', 'KeyI'); const t = 'Press C to crouch. Nobody hears you then', s = K.keyed(t); assert.equal(s, 'Press Z to crouch. Nobody hears you then'); assert.equal(K.retold(s, x => W[x]), W[t].replace('C', 'Z')); assert.match(K.keyed('Walk with W A S D'), /I A S D/);
+  settings.swap = true; assert.equal(K.keyed('Press X: a beetle sits in your hand. The left button sends it off'), 'Press X: a beetle sits in your hand. The right button sends it off'); assert.equal(K.keyed('Mouse, left, right', true), 'Mouse, right, left'); K.asBefore(); assert.equal(K.means('Mouse0'), B.FIRE); assert.equal(K.keyed(t), t);
+});

@@ -15,8 +15,8 @@ export function watch(space) {
 }
 /** The fog between the eye and what is seen, for every point of the picture itself: worked out on a smaller picture it showed squares. No chance in it, so nothing flickers. steps: how often the way is looked at. */
 export const hazeShader = ({ steps }) => ({
-  uniforms: { iv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, uLand: U.uLand, uHalf: U.uHalf, uNoise: U.uNoise, uTime: U.uTime, uWet: U.uWet, uNight: U.uNight, uRoom: U.uRoom, uTop: U.uTop, uLamp: U.uLamp, uSeen: U.uSeen, uFog: U.uFog, uGlow: U.uGlow, uHaze: U.uHaze, uSun: U.uSun, uFogK: U.uFogK, uView: U.uView, uSight: U.uSight, uBank: U.uBank, uDrift: U.uDrift },
-  head: /* glsl */`uniform sampler2D uLand, uNoise; uniform mat4 iv; uniform vec3 eye; uniform float uHalf, uTime, uWet, uNight, uTop[3]; uniform vec4 uRoom[3], uLamp[6]; uniform float uSeen[6]; ${FOG}
+  uniforms: { iv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, uLand: U.uLand, uHalf: U.uHalf, uNoise: U.uNoise, uTime: U.uTime, uWet: U.uWet, uRain: U.uRain, uNight: U.uNight, uRoom: U.uRoom, uTop: U.uTop, uLamp: U.uLamp, uSeen: U.uSeen, uFog: U.uFog, uGlow: U.uGlow, uHaze: U.uHaze, uSun: U.uSun, uFogK: U.uFogK, uView: U.uView, uSight: U.uSight, uBank: U.uBank, uDrift: U.uDrift },
+  head: /* glsl */`uniform sampler2D uLand, uNoise; uniform mat4 iv; uniform vec3 eye; uniform float uHalf, uTime, uWet, uRain, uNight, uTop[3]; uniform vec4 uRoom[3], uLamp[6]; uniform float uSeen[6]; ${FOG}
     vec4 mist(vec2 u, float z){
       vec4 q = iv*vec4(u*2. - 1., z*2. - 1., 1.); vec3 d = q.xyz/q.w - eye; float L = length(d); d /= L; float far = min(L, 70.), T = 1., was = 0.; vec3 c = vec3(0.);
       if (L > 7.) for (int i = 0; i < ${steps}; i++) {
@@ -26,6 +26,6 @@ export const hazeShader = ({ steps }) => ({
         float x = exp(-k*(.046 + .02*uWet)*(1. - room)*ds); c += T*(1. - x)*inAir(d, smoothstep(12., 120., s)); T *= x;
       }
       if (T < .5) { c *= .5/(1. - T); T = .5; } // never a wall
-      vec3 glow = vec3(0.); for (int i = 0; i < 6; i++) { if (uLamp[i].w*uSeen[i] <= 0.) continue; vec3 o = uLamp[i].xyz - eye; float t = dot(o, d), e = sqrt(max(dot(o, o) - t*t, .02)); if (e > 3.2) continue; glow += vec3(1., .60, .27)*uLamp[i].w*uSeen[i]*(atan((L - t)/e) + atan(t/e))/e*exp(-t*.02)*smoothstep(3.2, .1, e)*smoothstep(-.5, 5., length(o)); } c += glow*.0011*(.35 + uNight);
+      vec3 glow = vec3(0.); float shaft = uRain > .05 ? smoothstep(.35, .65, textureLod(uNoise, vec2(atan(d.x, d.z)*4.5, d.y*.22 + uTime*.42), 0.).r) : 0.; for (int i = 0; i < 6; i++) { if (uLamp[i].w*uSeen[i] <= 0.) continue; vec3 o = uLamp[i].xyz - eye; float t = dot(o, d), e = sqrt(max(dot(o, o) - t*t, .02)); float wide = 3.2 + uRain*1.1; if (e > wide) continue; /* in the rain the light hangs wider round the lamp, and the drops fall through it in streaks */ float fall = mix(1., 1.02 + .5*shaft, uRain); glow += fall*vec3(1., .60, .27)*uLamp[i].w*uSeen[i]*(atan((L - t)/e) + atan(t/e))/e*exp(-t*.02)*smoothstep(wide, .1, e)*smoothstep(-.5, 5., length(o)); } c += glow*.0011*(.35 + uNight);
       return vec4(inSight(min(c, vec3(6.)))*(1. - uSight*.75), mix(T, 1., uSight*.8));
     }` });

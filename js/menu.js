@@ -15,7 +15,7 @@ const $ = s => document.querySelector(s), all = s => [...document.querySelectorA
 const FREE = shop.FREE, LENT = [...Array(shop.FREES).keys()].map(i => FREE + i), ORDER = [...LENT, ...PEOPLE.keys()];
 /** Everything the menu says about a hunter; the free ones are others every time. */
 const about = i => (i >= FREE ? { ...PEOPLE[shop.face(purse, i)], name: purse.men[i].name, trade: 'Free hunter', text: 'Heard of the graves and came on foot, with old weapons and no wish to be paid. If this one dies, somebody else will come.' } : PEOPLE[i]);
-export function makeMenu({ lobby, D, party, begin, click, look }) {
+export function makeMenu({ lobby, D, party, begin, click, look, first }) {
   const title = $('#title'), entry = $('#entry'), K = D.knife, best = { damage: 160 }, rs = n => 'Rs ' + n, levels = makeLevels({ D, P, purse });
   const guns = Object.keys(P.guns).filter(k => D.guns[k]), blades = Object.keys(P.guns).filter(k => !D.guns[k]), steel = k => D.arms[k] || K, one = g => g.open + g.insert + g.close, gunRows = g => [['Damage', g.damage * (g.pellets || 1), g.pellets ? 260 : best.damage], ['Range', g.flat || g.full, 170, ' m'], ['Shots a minute', Math.round(60 / (g.mag > 1 ? g.cycle : g.cycle + one(g))), 85], ['Recoil', +g.kick.toFixed(1), 4], ['Holds', `${g.mag} + ${g.spare}`, 0]];
   // what walks in the valley, as the rules have it
@@ -86,7 +86,7 @@ export function makeMenu({ lobby, D, party, begin, click, look }) {
   /** Whoever is signed in but still carries a guest's name is asked once: the name from Google is already written there. */
   function naming() { if (!player.key || !isGuestName(player.name)) return false; $('#newname').value = player.given || player.name; $('#nsay').textContent = ''; $('#naming').classList.add('open'); if (matchMedia('(pointer:fine)').matches) $('#newname').select(); return true; }
   /** Whoever has just come in is asked once whether they want to practise first. Not those whom a friend is waiting for. */
-  function teach() { if (settings.drilled || settings.askedDrill || party.many || party.seeking) return; settings.askedDrill = true; save(); $('#train').classList.add('open'); $('#trainyes').focus({ preventScroll: true }); }
+  function teach() { if (!settings.tried && !party.many && !party.seeking) { first(teach); return; } if (settings.drilled || settings.askedDrill || party.many || party.seeking) return; settings.askedDrill = true; save(); $('#train').classList.add('open'); $('#trainyes').focus({ preventScroll: true }); }
   $('#trainyes').onclick = () => { click('enter'); $('#train').classList.remove('open'); begin(true); }; $('#trainno').onclick = () => { click('back'); $('#train').classList.remove('open'); };
   $('#newform').onsubmit = async e => { e.preventDefault(); const n = cleanName($('#newname').value), q = $('#nsay'); if (!n || isGuestName(n)) { q.textContent = 'Please write a name of your own.'; return; } q.textContent = 'Saving'; try { if (await rename(n)) { $('#naming').classList.remove('open'); $('#newname').blur(); click(); record(); party.changed(); say(`You are ${player.name} now.`); teach(); } else q.textContent = 'Please use letters or numbers.'; } catch { q.textContent = 'The server cannot be reached. Please try again.'; } };
   onPurse(() => { if (!purse.men[seen] && page !== 'people') seen = purse.who; if (page !== 'people') lobby.wear(shop.face(purse)); refreshAll(); });

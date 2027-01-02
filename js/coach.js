@@ -1,10 +1,11 @@
 // The one who leads through a practice hunt (lessons.js): one thing at a time, and each goes on as soon as it has been done.
 import { LESSONS, whole, sore } from './lessons.js';
+import { keyed } from './keys.js';
 /** box: where it is written. mark(x, y, z): shows a place on the screen. over(n): told a little after the last step of lesson n. */
 export function makeCoach({ box, sound, over, mark = () => {} }) {
   const text = box.querySelector('b'), at = box.querySelector('i'); let n = -1, L = null, w = null, which = 0, o = null, good = 0, end = 0, shown = 0;
   const fresh = m => ({ yaw: m.yaw, x: m.x, z: m.z, turn: 0, way: 0, ran: 0, saw: 0, glowed: 0, pinged: false });
-  const show = touch => { const s = L.steps[n], t = s ? s[touch ? 'touch' : 'key'] : L.end, v = typeof t === 'function' ? t(w) : t; if (text.dataset.en !== v) { text.dataset.en = v; text.textContent = v; } at.textContent = s ? `${n + 1} / ${L.steps.length}` : ''; box.classList.toggle('good', !s); };
+  const show = touch => { const s = L.steps[n], t = s ? s[touch ? 'touch' : 'key'] : L.end, v = keyed(typeof t === 'function' ? t(w) : t, s && ['blade', 'kill'].includes(s.k)); if (text.dataset.en !== v) { text.dataset.en = v; text.textContent = v; } at.textContent = s ? `${n + 1} / ${L.steps.length}` : ''; box.classList.toggle('good', !s); };
   const enter = touch => { shown = 0; o = fresh(w.m); L.steps[n]?.on?.(w); show(touch); };
   return {
     get on() { return n >= 0; }, get step() { return n >= 0 && L.steps[n]?.k || ''; }, get world() { return w; },
